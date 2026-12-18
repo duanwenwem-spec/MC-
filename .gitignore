@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.npm-cache/
+*.log
+.env
+.env.local
+.runtime-check/
+backups/
+noel-*.json
+.env.*
