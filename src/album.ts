@@ -1,7 +1,7 @@
 import type { Palette } from './App';
 
 export const MAX_PHOTOS = 20;
-export type Photo = { id: string; name: string; src: string; thumb: string; crop: { x: number; y: number; zoom: number }; cloudVersion?: number };
+export type Photo = { id: string; name: string; src: string; thumb: string; crop: { x: number; y: number; zoom: number } };
 export type Album = { version: 1; app: 'noel'; createdAt: string; photos: Photo[]; settings: { palette: Palette; snow: boolean; rotating: boolean } };
 const paletteIds = ['rose', 'ice', 'gold', 'sky', 'mint'];
 let writeQueue: Promise<void> = Promise.resolve();
