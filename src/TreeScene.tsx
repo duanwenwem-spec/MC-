@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Palette } from './App';
 import type { Photo } from './album';
+import { getPhotoAnchor } from './photoLayout';
 
 type Props = { formed: boolean; palette: Palette; snow: boolean; rotating: boolean; photos: Photo[]; onPhotoClick: (id: string) => void };
 type V3 = [number, number, number];
@@ -155,7 +156,7 @@ export default function TreeScene(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const settings = useRef(props);
   const photoImages = useRef(new Map<string, HTMLImageElement>());
-  const photoHits = useRef<{ id: string; x: number; y: number; radius: number }[]>([]);
+  const photoHits = useRef<{ id: string; x: number; y: number; radiusX: number; radiusY: number }[]>([]);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => { settings.current = props; }, [props]);
   useEffect(() => {
@@ -182,6 +183,7 @@ export default function TreeScene(props: Props) {
     const shadedFlocking = Object.fromEntries(Object.entries(flocking).map(([key, textures]) => [key, textures.map(texture => [0, 0.06, 0.12, 0.18, 0.24].map(amount => shadeFlock(texture, amount)))])) as Record<Palette, HTMLCanvasElement[][]>;
     let width = 1, height = 1, angle = 0.28, zoom = 1, tilt = 0.02, progress = 1, frame = 0;
     let previous = performance.now(), elapsed = 0, dragging = false, lastX = 0, lastY = 0, travel = 0;
+    let angularVelocity = 0, lastPointerTime = 0, autoResumeAt = 0;
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reduceMotion = motionQuery.matches;
     const changeMotion = () => { reduceMotion = motionQuery.matches; };
@@ -194,25 +196,33 @@ export default function TreeScene(props: Props) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const observer = new ResizeObserver(resize); observer.observe(canvas);
-    const down = (event: PointerEvent) => { if (!event.isPrimary || event.button !== 0) return; dragging = true; travel = 0; lastX = event.clientX; lastY = event.clientY; canvas.setPointerCapture(event.pointerId); };
+    const down = (event: PointerEvent) => { if (!event.isPrimary || event.button !== 0) return; dragging = true; travel = 0; angularVelocity = 0; lastPointerTime = performance.now(); lastX = event.clientX; lastY = event.clientY; canvas.setPointerCapture(event.pointerId); };
     const move = (event: PointerEvent) => {
       if (!dragging) return;
       travel += Math.hypot(event.clientX - lastX, event.clientY - lastY);
-      angle += (event.clientX - lastX) * 0.006;
+      const now = performance.now();
+      const deltaAngle = (event.clientX - lastX) * 0.006;
+      angularVelocity = Math.max(-3, Math.min(3, deltaAngle / Math.max(0.016, (now - lastPointerTime) / 1000)));
+      lastPointerTime = now;
+      angle += deltaAngle;
       tilt = Math.max(-0.24, Math.min(0.24, tilt + (event.clientY - lastY) * 0.002));
       lastX = event.clientX; lastY = event.clientY;
     };
     const up = (event: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
-      if (event.type !== 'pointerup' || travel > 6) return;
+      autoResumeAt = performance.now() + 1600;
+      if (event.type !== 'pointerup') { angularVelocity = 0; return; }
+      if (travel > 6) { if (reduceMotion || performance.now() - lastPointerTime > 100) angularVelocity = 0; return; }
+      angularVelocity = 0;
       const rect = canvas.getBoundingClientRect();
-      const hit = [...photoHits.current].reverse().find(item => Math.hypot(event.clientX - rect.left - item.x, event.clientY - rect.top - item.y) <= item.radius + 5);
+      const hit = [...photoHits.current].reverse().find(item => ((event.clientX - rect.left - item.x) / (item.radiusX + 4)) ** 2 + ((event.clientY - rect.top - item.y) / (item.radiusY + 4)) ** 2 <= 1);
       if (hit) settings.current.onPhotoClick(hit.id);
     };
     const wheel = (event: WheelEvent) => { event.preventDefault(); zoom = Math.max(0.7, Math.min(1.16, zoom * Math.exp(-event.deltaY * 0.0007))); };
     const keyboard = (event: KeyboardEvent) => {
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) event.preventDefault();
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { angularVelocity = 0; autoResumeAt = performance.now() + 1600; }
       if (event.key === 'ArrowLeft') angle -= 0.15;
       if (event.key === 'ArrowRight') angle += 0.15;
       if (event.key === 'ArrowUp') zoom = Math.min(1.16, zoom + 0.04);
@@ -228,7 +238,11 @@ export default function TreeScene(props: Props) {
       const delta = Math.min((now - previous) / 1000, 0.06);
       previous = now; elapsed += delta;
       const options = settings.current, theme = themes[options.palette], sprite = sprites[options.palette];
-      if (options.rotating && !dragging && !reduceMotion) angle += delta * 0.075;
+      if (!dragging && !reduceMotion) {
+        angle += angularVelocity * delta;
+        angularVelocity *= Math.exp(-delta * 4.5);
+        if (options.rotating && now > autoResumeAt && Math.abs(angularVelocity) < 0.05) angle += delta * 0.075;
+      }
       const target = options.formed ? 1 : 0;
       progress = reduceMotion ? target : progress + (target - progress) * (1 - Math.exp(-delta * 2.1));
       const scale = Math.min(width / 5.25, height / 6.9) * zoom;
@@ -326,19 +340,18 @@ export default function TreeScene(props: Props) {
       ribbon(true);
 
       // Pearl, gold and dusky pink glass baubles, shaded rather than flat dots.
-      const photoSlots = [[-0.35, 1.72], [0.8, -0.25], [0.25, -1.55], [0.5, 1.05], [-1, -0.95], [1.25, -1.65], [-0.65, 0.45], [-1.35, -1.8], [0.05, 0.75], [-0.2, -0.45], [0.9, -1.0], [-0.7, -1.65]];
       const projectedPhotos = options.photos.map((photo, index) => {
-        const [x, y] = photoSlots[index % photoSlots.length]! as [number, number];
-        const shell = 0.2 + (2.65 - y) / 5.2 * 1.95;
-        const z = -Math.sqrt(Math.max(0.04, shell * shell - x * x)) - 0.1;
+        const { position: [x, y, z], theta } = getPhotoAnchor(index);
         const p = project([x, y, z], [x * 3, Math.sin(index * 2.4) * 4, z * 2]);
-        return { photo, p, radius: Math.max(12, Math.min(36, (0.205 + index % 3 * 0.008) * scale * p[2])) };
-      }).filter(item => progress < 0.8 || item.p[3] < 0.3).sort((a, b) => b.p[3] - a.p[3]);
+        const facing = -Math.sin(theta + angle);
+        const fade = Math.max(0, Math.min(1, (facing - 0.08) / 0.3));
+        return { photo, p, opacity: fade * fade * (3 - 2 * fade), widthScale: 0.28 + 0.72 * Math.max(0, facing), radius: Math.max(12, Math.min(34, (0.205 + index % 3 * 0.008) * scale * p[2])) };
+      }).filter(item => item.opacity > 0.01).sort((a, b) => b.p[3] - a.p[3]);
       const projectedBalls = balls.map(ball => ({ ball, p: project(ball.p, [ball.p[0] * 2, Math.sin(ball.phase) * 4, ball.p[2] * 2]) })).sort((a, b) => b.p[3] - a.p[3]);
       for (let index = 0; index < projectedBalls.length; index++) {
         const { ball, p } = projectedBalls[index]!;
         if (p[3] > 0.48 && progress > 0.8) continue;
-        if (projectedPhotos.some(item => Math.hypot(item.p[0] - p[0], item.p[1] - p[1]) < item.radius + ball.radius * scale + 4)) continue;
+        if (projectedPhotos.some(item => item.opacity > 0.5 && Math.hypot(item.p[0] - p[0], item.p[1] - p[1]) < item.radius + ball.radius * scale + 4)) continue;
         const [x, y, perspective] = p, r = Math.max(1.5, ball.radius * scale * perspective);
         const shades = theme.balls[ball.color]!;
         ctx.globalAlpha = 0.94;
@@ -362,11 +375,12 @@ export default function TreeScene(props: Props) {
       }
 
       photoHits.current = [];
-      for (const { photo, p, radius: r } of projectedPhotos) {
+      for (const { photo, p, radius: r, opacity, widthScale } of projectedPhotos) {
         const image = photoImages.current.get(photo.id);
         if (!image) continue;
-        const [x, y] = p;
-        ctx.save(); ctx.globalAlpha = 1;
+        const x = 0, y = 0;
+        ctx.save(); ctx.globalAlpha = opacity;
+        ctx.translate(p[0], p[1]); ctx.scale(widthScale, 1);
         ctx.strokeStyle = '#ead6b1'; ctx.lineWidth = 0.8;
         ctx.beginPath(); ctx.moveTo(x, y - r - 12); ctx.lineTo(x, y - r); ctx.stroke();
         ctx.shadowColor = '#00000055'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
@@ -379,7 +393,8 @@ export default function TreeScene(props: Props) {
         ctx.fillStyle = options.palette === 'rose' ? '#f2d2e1' : options.palette === 'mint' ? '#e3f1df' : '#e5eafa';
         ctx.beginPath(); ctx.ellipse(x - 4.5, y - r - 3, 5.5, 2.8, 0.4, 0, Math.PI * 2); ctx.ellipse(x + 4.5, y - r - 3, 5.5, 2.8, -0.4, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#f6e5ba'; ctx.beginPath(); ctx.arc(x, y - r - 3, 1.8, 0, Math.PI * 2); ctx.fill();
-        ctx.restore(); photoHits.current.push({ id: photo.id, x, y, radius: r });
+        ctx.restore();
+        if (opacity > 0.5) photoHits.current.push({ id: photo.id, x: p[0], y: p[1], radiusX: r * widthScale, radiusY: r });
       }
 
       ctx.globalCompositeOperation = 'lighter';

@@ -66,7 +66,7 @@ export default function App() {
       <section className="stage" aria-label="冰雪圣诞树">
         <TreeScene key={revision} formed snow palette={palette} rotating={rotating && !managerOpen && !selected} photos={photos} onPhotoClick={setSelectedId} />
         <button className="help-button" title="操作说明" aria-label="操作说明" aria-expanded={help} onClick={() => setHelp(value => !value)}><Icon name="help" /></button>
-        {help && <div className="help-popover" role="status">拖动旋转 · 滚轮缩放<br />键盘方向键也可以控制视角</div>}
+        {help && <div className="help-popover" role="status">左右滑动，环绕看照片<br />滚轮缩放 · 方向键旋转</div>}
         {saveStatus.includes('失败') || saveStatus.includes('无法') ? <button className="storage-warning" onClick={() => setManagerOpen(true)}>{saveStatus}</button> : null}
       </section>
       <div className="controls-wrap">

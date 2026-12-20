@@ -80,7 +80,7 @@ try {
   }
   assert.ok(pixels > 1000, `Canvas contains visible rendered pixels; errors: ${JSON.stringify(errors)}`);
   await screenshot('desktop.png');
-  if (process.argv.includes('--photos')) {
+  if (process.argv.includes('--photos') || process.argv.includes('--orbit')) {
     const waitFor = async (expression, label) => {
       for (let attempt = 0; attempt < 100; attempt++) { if (await evaluate(expression)) return; if (errors.length) throw new Error(errors.join('; ')); await sleep(100); }
       throw new Error(`Timed out: ${label}`);
@@ -95,7 +95,7 @@ try {
           g.fillStyle = '#fff8ef'; g.beginPath(); g.ellipse(400, 310, 210, 210, 0, 0, Math.PI * 2); g.fill();
           g.fillStyle = ['#bb7294', '#739cc2', '#7fa58b'][i % 3];
           g.beginPath(); g.moveTo(400, 420); g.bezierCurveTo(130, 220, 360, 120, 400, 240); g.bezierCurveTo(440, 120, 670, 220, 400, 420); g.fill();
-          g.font = '24px Georgia'; g.textAlign = 'center'; g.fillText('a little love · ' + (i + 1), 400, 495);
+          g.font = '24px Georgia'; g.textAlign = 'center'; g.fillText(${JSON.stringify(prefix)} + ' · ' + (i + 1), 400, 495);
           const blob = await new Promise(resolve => c.toBlob(resolve, 'image/jpeg', 0.9));
           transfer.items.add(new File([blob], ${JSON.stringify(prefix)} + '-' + i + '.jpg', { type: 'image/jpeg' }));
         }
@@ -125,8 +125,22 @@ try {
     await send('Page.reload');
     await waitFor('document.querySelector(".photos-button")?.textContent.includes("3")', 'photos persist after reload');
     await sleep(700);
+    await evaluate(`(() => {
+      const prototype = CanvasRenderingContext2D.prototype;
+      const clear = prototype.clearRect, draw = prototype.drawImage;
+      window.__photoFrame = [];
+      prototype.clearRect = function(...args) { if (this.canvas.classList.contains('tree-canvas')) window.__photoFrame = []; return clear.apply(this, args); };
+      prototype.drawImage = function(...args) {
+        if (this.canvas.classList.contains('tree-canvas') && args[0] instanceof HTMLImageElement) {
+          const m = this.getTransform(), dpr = this.canvas.width / this.canvas.getBoundingClientRect().width;
+          window.__photoFrame.push({source: args[0].src, x: m.e / dpr, y: m.f / dpr, opacity: this.globalAlpha, widthScale: m.a / m.d});
+        }
+        return draw.apply(this, args);
+      };
+    })()`);
+    await waitFor('window.__photoFrame.some(photo => photo.opacity > .9) ', 'front photo is visible');
     await screenshot('tree-with-photos.png');
-    const clickPoint = await evaluate('(() => { const r=document.querySelector("canvas").getBoundingClientRect(); const scale=Math.min(r.width/5.25,r.height/6.9); const x=-.35,y=1.72,shell=.2+(2.65-y)/5.2*1.95,z=-Math.sqrt(Math.max(.04,shell*shell-x*x))-.1; const a=.28,t=.02,rx=x*Math.cos(a)-z*Math.sin(a),rz=x*Math.sin(a)+z*Math.cos(a),p=10/(10+rz*Math.cos(t)+y*Math.sin(t)); return {x:r.left+r.width/2+rx*scale*p,y:r.top+r.height*.465-(y*Math.cos(t)-rz*Math.sin(t))*scale*p}; })()');
+    const clickPoint = await evaluate('(() => { const photo = window.__photoFrame.find(photo => photo.opacity > .9 && photo.widthScale > .7); const r = document.querySelector("canvas").getBoundingClientRect(); return {x:r.left+photo.x, y:r.top+photo.y}; })()');
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...clickPoint, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...clickPoint, button: 'left', clickCount: 1 });
     await waitFor('Boolean(document.querySelector(".photo-viewer .photo-full"))', 'click tree photo opens original');
@@ -157,6 +171,51 @@ try {
     await evaluate('document.querySelector(".reset-button").click()');
     await sleep(200);
     console.log('PHOTO_CHECKS=passed: add, crop, replace, reload persistence, click enlargement, export download, delete, restore, rollback snapshot, invalid backup rejection');
+    if (process.argv.includes('--orbit')) {
+      await send('Emulation.setEmulatedMedia', { features: [{name: 'prefers-reduced-motion', value: 'reduce'}] });
+      await evaluate('if (document.querySelector(".toggle-button").getAttribute("aria-pressed") === "true") document.querySelector(".toggle-button").click(); document.querySelector(".photos-button").click()');
+      await seedUpload('input[multiple]', 9, 'orbit');
+      await waitFor('document.querySelectorAll(".photo-card").length === 12', 'all twelve photos uploaded');
+      await evaluate('document.querySelector(".dialog-close").click()');
+      await waitFor('window.__photoFrame.length > 0', 'photo frames ready');
+      const revealed = new Set();
+      const views = [];
+      for (let turn = 0; turn < 8; turn++) {
+        await sleep(150);
+        const photos = await evaluate('window.__photoFrame.filter(photo => photo.opacity > .3)');
+        assert.ok(photos.length > 0 && photos.length < 9, 'Only the facing subset of photos is displayed');
+        photos.forEach(photo => revealed.add(photo.source));
+        views.push(photos.length);
+        if ([0,2,4].includes(turn)) await screenshot(`orbit-view-${turn}.png`);
+        const start = await evaluate('({x:innerWidth*.46,y:document.querySelector("canvas").getBoundingClientRect().height*.55})');
+        await send('Input.dispatchMouseEvent', {type:'mousePressed',...start,button:'left',clickCount:1});
+        for (let step=1;step<=8;step++) await send('Input.dispatchMouseEvent', {type:'mouseMoved',x:start.x+step*20,y:start.y,buttons:1});
+        await send('Input.dispatchMouseEvent', {type:'mouseReleased',x:start.x+160,y:start.y,button:'left',clickCount:1});
+        assert.equal(await evaluate('Boolean(document.querySelector(".photo-viewer"))'), false, 'Dragging does not trigger a photo click');
+      }
+      assert.equal(revealed.size, 12, 'A full turn reveals every photo');
+      await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
+      await send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
+      await sleep(500);
+      const before = await evaluate('JSON.stringify(window.__photoFrame.map(photo=>[photo.source,Math.round(photo.x)]))');
+      await send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:170,y:330}]});
+      for (let step=1;step<=6;step++) await send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{x:170+step*20,y:330}]});
+      await send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+      await sleep(250);
+      assert.notEqual(await evaluate('JSON.stringify(window.__photoFrame.map(photo=>[photo.source,Math.round(photo.x)]))'), before, 'Touch swipe rotates photos');
+      assert.equal(await evaluate('document.documentElement.scrollTop'), 0, 'Swiping keeps the page in one screen');
+      await screenshot('orbit-mobile.png');
+      const tap = await evaluate('(() => { const p=window.__photoFrame.filter(p=>p.opacity>.9).sort((a,b)=>b.widthScale-a.widthScale)[0]; const r=document.querySelector("canvas").getBoundingClientRect(); return {x:r.left+p.x,y:r.top+p.y}; })()');
+      await send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[tap]});
+      await send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+      await waitFor('Boolean(document.querySelector(".photo-viewer"))', 'tap rotating photo to view it');
+      await evaluate('document.querySelector(".photo-viewer .dialog-close").click()');
+      await send('Emulation.setTouchEmulationEnabled', {enabled:false});
+      await send('Emulation.setEmulatedMedia', {features:[]});
+      await send('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+      await evaluate('document.querySelector(".reset-button").click()');
+      console.log(JSON.stringify({orbit:'passed',totalPhotos:revealed.size,visibleCounts:views,touchSwipe:true,touchPhotoPreview:true}));
+    }
   }
   await evaluate('document.querySelectorAll(".palette")[1].click()');
   await sleep(150);
