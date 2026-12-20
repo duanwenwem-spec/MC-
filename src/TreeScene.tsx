@@ -345,7 +345,7 @@ export default function TreeScene(props: Props) {
         const p = project([x, y, z], [x * 3, Math.sin(index * 2.4) * 4, z * 2]);
         const facing = -Math.sin(theta + angle);
         const fade = Math.max(0, Math.min(1, (facing - 0.08) / 0.3));
-        return { photo, p, opacity: fade * fade * (3 - 2 * fade), widthScale: 0.28 + 0.72 * Math.max(0, facing), radius: Math.max(12, Math.min(34, (0.205 + index % 3 * 0.008) * scale * p[2])) };
+        return { photo, p, opacity: fade * fade * (3 - 2 * fade), widthScale: 0.28 + 0.72 * Math.max(0, facing), radius: Math.max(12, Math.min(34, (0.205 + index % 3 * 0.008) * Math.min(1, Math.sqrt(12 / options.photos.length)) * scale * p[2])) };
       }).filter(item => item.opacity > 0.01).sort((a, b) => b.p[3] - a.p[3]);
       const projectedBalls = balls.map(ball => ({ ball, p: project(ball.p, [ball.p[0] * 2, Math.sin(ball.phase) * 4, ball.p[2] * 2]) })).sort((a, b) => b.p[3] - a.p[3]);
       for (let index = 0; index < projectedBalls.length; index++) {

@@ -1,7 +1,7 @@
 import type { Palette } from './App';
 
-export const MAX_PHOTOS = 12;
-export type Photo = { id: string; name: string; src: string; thumb: string; crop: { x: number; y: number; zoom: number } };
+export const MAX_PHOTOS = 20;
+export type Photo = { id: string; name: string; src: string; thumb: string; crop: { x: number; y: number; zoom: number }; cloudVersion?: number };
 export type Album = { version: 1; app: 'noel'; createdAt: string; photos: Photo[]; settings: { palette: Palette; snow: boolean; rotating: boolean } };
 const paletteIds = ['rose', 'ice', 'gold', 'sky', 'mint'];
 let writeQueue: Promise<void> = Promise.resolve();
@@ -48,7 +48,7 @@ export function saveAlbum(album: Album, previous?: Album): Promise<void> {
 export function validateAlbum(value: unknown): Album {
   if (!value || typeof value !== 'object') throw new Error('这不是有效的圣诞树备份文件。');
   const data = value as Partial<Album>;
-  if (data.app !== 'noel' || data.version !== 1 || !Array.isArray(data.photos) || data.photos.length > MAX_PHOTOS) throw new Error('备份格式不支持，或照片超过 12 张。');
+  if (data.app !== 'noel' || data.version !== 1 || !Array.isArray(data.photos) || data.photos.length > MAX_PHOTOS) throw new Error(`备份格式不支持，或照片超过 ${MAX_PHOTOS} 张。`);
   if (!data.settings || !paletteIds.includes(data.settings.palette) || typeof data.settings.snow !== 'boolean' || typeof data.settings.rotating !== 'boolean') throw new Error('备份中的配色设置无效。');
   const ids = new Set<string>();
   const raster = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;

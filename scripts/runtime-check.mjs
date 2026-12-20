@@ -174,8 +174,8 @@ try {
     if (process.argv.includes('--orbit')) {
       await send('Emulation.setEmulatedMedia', { features: [{name: 'prefers-reduced-motion', value: 'reduce'}] });
       await evaluate('if (document.querySelector(".toggle-button").getAttribute("aria-pressed") === "true") document.querySelector(".toggle-button").click(); document.querySelector(".photos-button").click()');
-      await seedUpload('input[multiple]', 9, 'orbit');
-      await waitFor('document.querySelectorAll(".photo-card").length === 12', 'all twelve photos uploaded');
+      await seedUpload('input[multiple]', 17, 'orbit');
+      await waitFor('document.querySelectorAll(".photo-card").length === 20', 'all twenty photos uploaded');
       await evaluate('document.querySelector(".dialog-close").click()');
       await waitFor('window.__photoFrame.length > 0', 'photo frames ready');
       const revealed = new Set();
@@ -183,7 +183,7 @@ try {
       for (let turn = 0; turn < 8; turn++) {
         await sleep(150);
         const photos = await evaluate('window.__photoFrame.filter(photo => photo.opacity > .3)');
-        assert.ok(photos.length > 0 && photos.length < 9, 'Only the facing subset of photos is displayed');
+        assert.ok(photos.length > 0 && photos.length < 14, 'Only the facing subset of photos is displayed');
         photos.forEach(photo => revealed.add(photo.source));
         views.push(photos.length);
         if ([0,2,4].includes(turn)) await screenshot(`orbit-view-${turn}.png`);
@@ -193,7 +193,7 @@ try {
         await send('Input.dispatchMouseEvent', {type:'mouseReleased',x:start.x+160,y:start.y,button:'left',clickCount:1});
         assert.equal(await evaluate('Boolean(document.querySelector(".photo-viewer"))'), false, 'Dragging does not trigger a photo click');
       }
-      assert.equal(revealed.size, 12, 'A full turn reveals every photo');
+      assert.equal(revealed.size, 20, 'A full turn reveals every photo');
       await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
       await send('Emulation.setTouchEmulationEnabled', {enabled:true,maxTouchPoints:1});
       await sleep(500);

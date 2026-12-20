@@ -88,3 +88,16 @@ svg { width: 18px; height: 18px; flex-shrink: 0; }
 @media (max-width: 600px) { .controls { column-gap: 8px; } .ambience { gap: 1px; } .ambience .toggle-button { padding: 8px 4px; gap: 4px; font-size: 10px; } .toggle-button i { display: none; } .actions { gap: 2px; } .photos-button { width: 30px; height: 35px; padding: 0; } .photos-button span { display: none; } .actions .magic-button { min-width: 88px; font-size: 10px; padding: 0 8px; gap: 5px; } .actions .reset-button { width: 26px; } .photo-dialog { padding: 18px; } .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .photo-card { padding: 10px; } .save-status { width: 100%; margin-left: 0; } .photo-full { max-height: 56dvh; } }
 @media (max-width: 360px) { .controls { gap: 5px; padding: 8px; } .toggle-button { font-size: 10px; padding: 9px 5px; } .magic-button { min-width: 100px; font-size: 10px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.shared-badge { position: absolute; top: 22px; left: 24px; border: 1px solid #dcc2d833; border-radius: 22px; background: #181c2ab8; color: #e5cde0; padding: 9px 15px; font-size: 11px; backdrop-filter: blur(12px); }
+.room-hint { color: #aab3c6; font-size: 12px; line-height: 1.9; }
+.room-status { color: #bfddcb; font-size: 12px; }
+.room-field { display: grid; gap: 8px; margin: 17px 0 13px; color: #d8c9da; font-size: 12px; }
+.room-field input { min-width: 0; width: 100%; padding: 12px; border-radius: 9px; border: 1px solid #c8b7d22b; background: #0f13214d; color: #eee0ed; outline: none; font: inherit; }
+.room-field input:focus { border-color: #d8b7d4; }
+.room-check { display: flex; gap: 7px; align-items: center; margin: 17px 0; color: #bfc5d5; font-size: 11px; line-height: 1.7; }
+.room-check input { accent-color: #d7afce; }
+.room-join, .room-history { border-top: 1px solid #cdbbd51c; margin-top: 22px; padding-top: 10px; }
+.room-leave { margin-top: 20px; }
+.room-access { font-size: 11px; margin-bottom: 8px; }
+.history-row { display: flex; width: 100%; justify-content: space-between; gap: 10px; text-align: left; padding: 12px 0; border: 0; border-bottom: 1px solid #cdbbd51c; background: transparent; color: #c8bdcf; font-size: 11px; }
+@media (max-width: 600px) { .shared-badge { top: 15px; left: 16px; font-size: 10px; padding: 8px 11px; } }
